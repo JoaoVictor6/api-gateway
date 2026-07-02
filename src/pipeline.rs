@@ -67,7 +67,7 @@ impl Pipeline {
 mod tests {
     use axum::{body::Body, extract::Request};
 
-    use crate::metadata::Metadata;
+    use crate::{metadata::Metadata, schema::Response};
 
     use super::*;
 
@@ -134,6 +134,11 @@ mod tests {
         struct Count {
             value: Option<u16>,
         }
+        impl Count {
+            pub fn Default() -> Self {
+                Count { value: None }
+            }
+        }
         impl Stage for Count {
             fn run(&self, mut ctx: RequestContext) -> StageResult {
                 let count = ctx.metadata.get::<Count>().unwrap_or(self);
@@ -148,8 +153,8 @@ mod tests {
         let handler: Handler = Box::new(|ctx| Ok(ctx));
         let pipeline: Pipeline = Pipeline::new(handler)
             .before(Count { value: Some(0) })
-            .before(Count { value: None })
-            .after(Count { value: None });
+            .before(Count::Default())
+            .after(Count::Default());
 
         let ctx = pipeline
             .run(RequestContext {
@@ -160,5 +165,50 @@ mod tests {
             .unwrap();
         assert!(ctx.metadata.get::<Count>().is_some());
         assert!(ctx.metadata.get::<Count>().unwrap().value == Some(3));
+    }
+    #[test]
+    fn test_api_error_handling() {
+        struct Count {
+            value: Option<u16>,
+        }
+        impl Default for Count {
+            fn default() -> Self {
+                Count { value: None }
+            }
+        }
+        impl Stage for Count {
+            fn run(&self, mut ctx: RequestContext) -> StageResult {
+                let count = ctx.metadata.get::<Count>().unwrap_or(self);
+                let value = count.value.unwrap_or(0);
+                ctx.metadata.insert(Count {
+                    value: Some(value + 1),
+                });
+                if value >= 2 {
+                    ctx.response = Some(Response {
+                        status: 500,
+                        body: "String".into(),
+                    });
+                    return Ok(Next::Break(ctx));
+                }
+
+                Ok(Next::Continue(ctx))
+            }
+        }
+        let handler: Handler = Box::new(|ctx| Ok(ctx));
+        let pipeline: Pipeline = Pipeline::new(handler)
+            .before(Count::default())
+            .before(Count::default())
+            .after(Count::default());
+
+        let ctx = pipeline
+            .run(RequestContext {
+                request: Request::new(Body::default()),
+                response: None,
+                metadata: Metadata::default(),
+            })
+            .unwrap();
+        let response = ctx.response.unwrap();
+        assert!(response.status == 500);
+        assert!(response.body == "String");
     }
 }
