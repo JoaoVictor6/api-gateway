@@ -9,15 +9,15 @@ struct ApiManagerService {
     endpoint: String,
     prefix: String,
 }
-#[derive(Debug, PartialEq, Serialize, Deserialize)]
-struct ApiManagerConfiguration {
-    services: ApiManagerServices,
-}
 
 #[allow(dead_code)]
 #[derive(Debug)]
-struct ApiManagerConfigurationError {
+pub struct ApiManagerConfigurationError {
     pub message: String,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct ApiManagerConfiguration {
+    services: ApiManagerServices,
 }
 impl ApiManagerConfiguration {
     #[allow(dead_code)]
