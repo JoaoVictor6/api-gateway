@@ -1,15 +1,15 @@
 use crate::schema::{ApiError, RequestContext};
 
-enum Next {
+pub enum Next {
     Continue(RequestContext),
     Break(RequestContext),
 }
-type StageResult = Result<Next, ApiError>;
-type Handler = Box<dyn Fn(RequestContext) -> Result<RequestContext, ApiError>>;
-trait Stage {
+pub type StageResult = Result<Next, ApiError>;
+pub type Handler = Box<dyn Fn(RequestContext) -> Result<RequestContext, ApiError>>;
+pub trait Stage {
     fn run(&self, ctx: RequestContext) -> StageResult;
 }
-struct Pipeline {
+pub struct Pipeline {
     before: Vec<Box<dyn Stage>>,
     handler: Handler,
     after: Vec<Box<dyn Stage>>,
@@ -65,7 +65,7 @@ impl Pipeline {
 
 #[cfg(test)]
 mod tests {
-    use axum::{body::Body, extract::Request};
+    use axum::{body::Body, extract::Request, http::Request};
 
     use crate::{metadata::Metadata, schema::Response};
 
@@ -90,11 +90,7 @@ mod tests {
         });
 
         let ctx = pipeline
-            .run(RequestContext {
-                request: Request::new(Body::default()),
-                response: None,
-                metadata: Metadata::default(),
-            })
+            .run(RequestContext::Default(Request::new(Body::default())))
             .unwrap();
 
         let user = ctx

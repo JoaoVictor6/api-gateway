@@ -7,19 +7,40 @@ use clap::Parser;
 // JsonValue because this project use YAML(serde-yaml) to
 use serde_json::{Value as JsonValue, json};
 
+use crate::pipeline::{Handler, Pipeline};
+use crate::use_cases::trace_identification;
+
 mod metadata;
 mod pipeline;
 mod schema;
 mod services_configuration;
 mod session_config;
+mod use_cases;
 
 async fn entrypoint(
     State(api_manager_config): State<Arc<services_configuration::ApiManagerConfiguration>>,
     req: axum::http::Request<axum::body::Body>,
 ) -> Json<JsonValue> {
-    let full_path = req.uri().path();
+    let prefix = req
+        .uri()
+        .path()
+        .split('/')
+        .nth(1)
+        .map(|p| format!("/{}", p))
+        .unwrap_or_else(|| "/".to_string());
 
-    Json(json!({ "fullPath": full_path, "apiManagerConfig": api_manager_config }))
+    let handler: Handler = Box::new(|ctx| Ok(ctx));
+    let pipeline = Pipeline::new(handler).before(trace_identification::TraceIdentification {});
+
+    let result = pipeline.run(schema::RequestContext::Default(req)).unwrap();
+
+    Json(json!({ "prefix": prefix, "apiManagerConfig": api_manager_config }))
+}
+
+async fn config_handler(
+    State(api_manager_config): State<Arc<services_configuration::ApiManagerConfiguration>>,
+) -> Json<JsonValue> {
+    Json(json!(api_manager_config))
 }
 
 #[tokio::main]
@@ -34,6 +55,7 @@ async fn main() {
 
     let app = Router::new()
         .route("/health", get(|| async { "OK!" }))
+        .route("/config", get(config_handler))
         .route("/{*full_path}", any(entrypoint))
         // we can add derive(clone) or use Arc. Arc control the state across threads, Clone is a simple new instance creation. More memory is necessary for this
         // to dont create a new instance of the configuration for each layer, we use Arc to share the same instance across them
